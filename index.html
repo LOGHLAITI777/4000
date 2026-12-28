@@ -377,6 +377,7 @@ input[type="radio"] { accent-color: #000; width: 18px; height: 18px; }
 <div class="order-card">
   <div class="order-title-wrap"><div class="order-title"> يرجى ملء معلوماتكم</div></div>
   <form id="order-form" autocomplete="on" novalidate>
+<p style="font-size:12px;text-align:center;margin:0 0 12px;opacity:.75">بإدخال اسمك ورقم هاتفك توافق على حفظهما والاتصال بك لإتمام طلبك.</p>
 
     <div class="hp-field" aria-hidden="true">
       <label for="website_hp">Website</label>
@@ -446,7 +447,6 @@ input[type="radio"] { accent-color: #000; width: 18px; height: 18px; }
     </div>
 
     <button type="submit" class="submit-btn" id="submit-button">تأكيد الطلب</button>
-<p style="font-size:12px;text-align:center;margin:8px 0 0;opacity:.75">بإدخال معلوماتك توافق على أن نتصل بك لإتمام طلبك.</p>
     <div id="messageBox" class="message-box" role="alert" aria-live="polite"></div>
   </form>
 </div>
@@ -542,7 +542,7 @@ input[type="radio"] { accent-color: #000; width: 18px; height: 18px; }
 (function () {
   'use strict';
 
-  var GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxZFHhzCXYrRvY80oMjHKQcoy5KPp6wZ3dVpjxsReNhDUKsZqqiDA-QcT2zF2fbiA6fjA/exec';
+  var GOOGLE_SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxLS3ToJijf4Ue3_XOYj3GrTV0j2iKB3aXtDIpeeC06UBdIk7x6CvTvEgqVlilGEBlLCQ/exec';
   var PRODUCT_NAME = 'شتوي';
   var PRODUCT_PRICE = 4000;
   var MAX_QUANTITY = 10;
@@ -989,6 +989,44 @@ var ATHAR_COMMUNES = [
     box.className = 'message-box';
   }
 
+  /* ===== الطلب غير المؤكد (أد كارد) ===== */
+  function newRef() { return 'ref_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8); }
+  var orderRef = newRef(), cartSent = false, lastDraft = '', draftTimer = null;
+  function resetDraft() { orderRef = newRef(); cartSent = false; lastDraft = ''; }
+  function queueDraft() { clearTimeout(draftTimer); draftTimer = setTimeout(sendDraft, 1200); }
+  function sendDraft() {
+    clearTimeout(draftTimer); draftTimer = null;
+    if (isSubmitting || $('website_hp').value.trim() !== '') return;
+    var name = $('fullName').value.trim(), phone = $('phone').value.trim();
+    var checked = document.querySelector('input[name="deliveryMethod"]:checked');
+    if (!name || !PHONE_REGEX.test(phone) || !checked) return;
+    var office = checked.value === 'office', w = $('wilaya').value;
+    var draft = {
+      "draft": true, "order_ref": orderRef,
+      "Nom Complet": name, "Téléphone 1": '+213' + phone.slice(1),
+      "Produit": orderItems().map(function (i) { return PRODUCT_NAME + ' = ' + (i.color || '؟') + ' = ' + (i.size || '؟') + ' (x' + i.qty + ')'; }).join(' + '),
+      "Quantité": clampQuantity($('quantity').value),
+      "Wilaya": wilayaNamesFr[parseInt(w, 10)] || '',
+      "Commune": office ? '' : $('commune').value,
+      "Adresse": office ? '' : $('address').value.trim(),
+      "Stopdesk": office ? 'OUI' : 'NON',
+      "Nom StopDesk": office ? $('office').value : ''
+    };
+    var key = JSON.stringify(draft);
+    if (key === lastDraft) return;
+    lastDraft = key;
+    draft["Date"] = new Date().toLocaleString('fr-FR');
+    fetch(GOOGLE_SCRIPT_URL, { method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: key.slice(0, -1) + ',"Date":' + JSON.stringify(draft["Date"]) + '}' })
+      .catch(function () { lastDraft = ''; });
+    if (!cartSent) { cartSent = true; trackEvent('AddToCart', { value: PRODUCT_PRICE, currency: 'DZD' }, orderRef + '_atc'); }
+  }
+  $('order-form').addEventListener('input', queueDraft);
+  $('order-form').addEventListener('change', queueDraft);
+  document.addEventListener('click', function (e) {
+    if (e.target.closest('.color-btn, .size-btn, .quantity-btn, #addPiece, #extraBox')) queueDraft();
+  }, true);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden' && draftTimer) sendDraft(); });
+
   async function submitOrder() {
     if (isSubmitting) return;
 
@@ -1056,6 +1094,7 @@ var ATHAR_COMMUNES = [
     var dateTimeFr = dateStr + ' ' + timeStr;
 
     var payload = {
+      "order_ref": orderRef,
       "Nom Complet": fullName,
       "fill_seconds": fillSeconds,
       "Téléphone 1": formatPhone(phone),
@@ -1080,6 +1119,7 @@ var ATHAR_COMMUNES = [
 
     var btn = $('submit-button');
     isSubmitting = true;
+    clearTimeout(draftTimer); draftTimer = null;
     if (btn) { btn.disabled = true; btn.textContent = 'يرجى منكم الانتظار لتسجيل الطلب'; btn.classList.add('sending'); }
 
     var ctrl = new AbortController();
@@ -1092,7 +1132,7 @@ var ATHAR_COMMUNES = [
         body: JSON.stringify(payload)
       });
       var out = await res.json();
-      if (out.message === 'duplicate') { showMessage('طلبك مسجل من قبل، سنتصل بك إن شاء الله.', 'warning'); return; }
+      if (out.message === 'duplicate') { resetDraft(); showMessage('طلبك مسجل من قبل، سنتصل بك إن شاء الله.', 'warning'); return; }
       if (out.result !== 'success') throw new Error(out.message || 'save failed');
 
       trackEvent('Lead', { value: total, currency: 'DZD' }, dedupKey + '_ld');
@@ -1102,6 +1142,7 @@ var ATHAR_COMMUNES = [
 
       $('thanksName').textContent = 'شكراً لك ' + fullName;
       $('thanksTotal').textContent = 'المبلغ عند الاستلام: ' + total + ' دج';
+      resetDraft();
       $('thanksOverlay').classList.remove('hidden');
       $('thanksClose').focus();
 
