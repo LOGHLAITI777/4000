@@ -270,7 +270,7 @@ function values(o) {
   const desk = isDesk(o);
   return [o['Nom Complet'].trim(), phone(o['Téléphone 1']), phone(o['Téléphone 2']), o['Produit'], Number(o['Quantité']),
     o['Sku'], o['Type de stock'], o['Adresse'], wilayaOf(o).slug, desk ? '' : communeOf(o), Number(o['Prix total de la commande']),
-    o['Note'] === DRAFT ? '' : o['Note'], o['ID'], desk ? 'OUI' : 'NON', desk ? hubOf(o) : ''];
+    'HR', o['ID'], desk ? 'OUI' : 'NON', desk ? hubOf(o) : ''];
 }
 
 // نعبّئ نموذج الشركة نفسه حتى تبقى أوراقه وقوائمه كما هي
