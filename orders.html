@@ -165,7 +165,7 @@ function problems(o) {
   if (!o['Nom Complet'].trim()) p.push('الاسم ناقص');
   if (!phone(o['Téléphone 1'])) p.push('رقم الهاتف غير صالح');
   if (!wilayaOf(o)) p.push('الولاية غير معروفة: ' + o['Wilaya']);
-  else if (!communeOf(o)) p.push('اختر البلدية (كتب الزبون: ' + (o['Commune'] || 'لا شيء') + ')');
+  else if (!isDesk(o) && !communeOf(o)) p.push('اختر البلدية (كتب الزبون: ' + (o['Commune'] || 'لا شيء') + ')');
   if (!(Number(o['Quantité']) >= 1)) p.push('الكمية ناقصة');
   if (!(Number(o['Prix total de la commande']) > 0)) p.push('السعر ناقص');
   if (isDesk(o) && !hubOf(o)) p.push('اختر مكتب التوصيل');
@@ -226,11 +226,11 @@ function card(o, dup) {
   const c = el('div', { className: 'card ' + state + (state === 'ok' && probs.length ? ' bad' : '') },
     el('div', {}, el('b', { textContent: o['Nom Complet'] }), ' ', dup ? el('span', { className: 'tag', textContent: 'رقم مكرر' }) : ''),
     el('div', {}, tel ? el('a', { href: 'tel:' + tel, textContent: tel, dir: 'ltr' }) : el('span', { textContent: o['Téléphone 1'] })),
-    el('div', { textContent: [o['Produit'], 'الكمية: ' + o['Quantité'], o['Wilaya'], o['Commune'], isDesk(o) ? 'مكتب' : 'منزل'].filter(Boolean).join(' · ') }),
+    el('div', { textContent: [o['Produit'], 'الكمية: ' + o['Quantité'], o['Wilaya'], !isDesk(o) && o['Commune'], isDesk(o) ? 'مكتب' : 'منزل'].filter(Boolean).join(' · ') }),
     el('div', { className: 'meta', textContent: [o['Date'], o.exported && 'صُدّرت: ' + o.exported].filter(Boolean).join(' · ') }));
   if (state !== 'sent' && state !== 'no') {
     c.append(el('div', { className: 'row' },
-      choose('البلدية', w ? w.communes : [], communeOf(o), v => v && edit({ 'Commune': v })),
+      isDesk(o) ? null : choose('البلدية', w ? w.communes : [], communeOf(o), v => v && edit({ 'Commune': v })),
       choose('نوع التوصيل', ['منزل', 'مكتب'], isDesk(o) ? 'مكتب' : 'منزل', v => v && edit(deskFields(o, v === 'مكتب'))),
       isDesk(o) ? choose('مكتب التوصيل', hubsFor(w).length ? hubsFor(w) : LISTS.hubs, hubOf(o), v => edit({ 'Nom StopDesk': v })) : null,
       field('السعر الإجمالي (دج)', o['Prix total de la commande'], v => edit({ 'Prix total de la commande': Number(v) || '' }), 'number'),
@@ -269,8 +269,8 @@ const xml = s => String(s).replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-
 function values(o) {
   const desk = isDesk(o);
   return [o['Nom Complet'].trim(), phone(o['Téléphone 1']), phone(o['Téléphone 2']), o['Produit'], Number(o['Quantité']),
-    o['Sku'], o['Type de stock'], o['Adresse'], wilayaOf(o).slug, communeOf(o), Number(o['Prix total de la commande']),
-    o['Note'] === DRAFT ? '' : o['Note'], o['ID'], desk ? 'OUI' : '', desk ? hubOf(o) : ''];
+    o['Sku'], o['Type de stock'], o['Adresse'], wilayaOf(o).slug, desk ? '' : communeOf(o), Number(o['Prix total de la commande']),
+    o['Note'] === DRAFT ? '' : o['Note'], o['ID'], desk ? 'OUI' : 'NON', desk ? hubOf(o) : ''];
 }
 
 // نعبّئ نموذج الشركة نفسه حتى تبقى أوراقه وقوائمه كما هي
